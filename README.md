@@ -1,36 +1,67 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Apostille Digital Verification Portal
 
-## Getting Started
+Full-stack certificate & Apostille verification portal built with **Next.js (App Router)**, **Tailwind CSS**, and **Supabase** (PostgreSQL + Auth + RLS), ready for **Vercel** deployment.
 
-First, run the development server:
+## Features
+
+- **Public Verification Portal (`/`, `/verify`, `/verify/[number]`, `/v/[number]`):**
+  - Clean government-portal aesthetic (`#004C94` primary blue, `#FFCC00` gold accent, `Source Serif 4` + `Inter`).
+  - Instant case-insensitive Apostille certificate verification via secure PostgreSQL RPC (`verify_certificate`).
+  - Distinct states for **Verified**, **Revoked**, **Expired**, and **Certificate Not Found**.
+  - Built-in local QR code generation (`qrcode`), copyable verification links, and print-friendly layout.
+- **Protected Admin Portal (`/admin/login`, `/admin`):**
+  - Supabase Auth login protected by Next.js `src/proxy.ts` + server-side `admin_users` whitelist & Row Level Security (RLS).
+  - Create, edit, search, filter, revoke/restore, and delete certificates.
+  - Customize **Header Logo**, **Footer Logo**, **Brand Name**, and **Tagline** directly from the **Header & Footer Logos** tab in `/admin` (saved in `portal_settings`).
+  - Auto-generate certificate numbers, download high-res QR code PNGs, and inspect recent lookup logs.
+- **Easy Rebranding:**
+  - Edit `src/config/site.ts` and replace `public/crest.svg` to customize brand name, copy, footer legal text, and defaults.
+
+---
+
+## 1. Supabase Setup
+
+1. Create a new project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor** in your Supabase Dashboard and run:
+   - `supabase/schema.sql` (creates `certificates`, `admin_users`, `verification_logs`, RLS policies, and `verify_certificate` RPC).
+   - *(Optional)* `supabase/seed.sql` to insert sample records including `NAR-2024-SE-00142`.
+3. Create your admin user in **Authentication → Users → Add User** (email + password).
+4. Grant that user admin privileges in **SQL Editor**:
+   ```sql
+   INSERT INTO public.admin_users (user_id, email, role)
+   SELECT id, email, 'super_admin'
+   FROM auth.users
+   WHERE email = 'your-admin@example.com'
+   ON CONFLICT (user_id) DO NOTHING;
+   ```
+   *(Or set `SUPABASE_SERVICE_ROLE_KEY` and `ADMIN_EMAILS=your-admin@example.com` in your `.env.local` / Vercel env vars for automatic enrollment on sign-in.)*
+
+---
+
+## 2. Local Development
+
+Copy `.env.example` to `.env.local` and fill in your Supabase keys from **Project Settings → API**:
 
 ```bash
+cp .env.example .env.local
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open:
+- Public portal: `http://localhost:3000`
+- Admin login: `http://localhost:3000/admin/login`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 3. Deploy to Vercel
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Push this directory to GitHub/GitLab/Bitbucket (or run `npx vercel`).
+2. Import the repository in [Vercel](https://vercel.com/new).
+3. Add the environment variables from `.env.example` in **Vercel Project → Settings → Environment Variables**:
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY` *(recommended)*
+   - `ADMIN_EMAILS` *(optional)*
+   - `NEXT_PUBLIC_SITE_URL` *(your production URL, e.g. `https://your-site.vercel.app`)*
+4. Deploy!
