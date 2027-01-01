@@ -7,10 +7,15 @@ import type { CertificateRecord } from "@/types/certificate";
 
 interface QrCodeModalProps {
   certificate: CertificateRecord | null;
+  siteBaseUrl?: string | null;
   onClose: () => void;
 }
 
-export function QrCodeModal({ certificate, onClose }: QrCodeModalProps) {
+export function QrCodeModal({
+  certificate,
+  siteBaseUrl,
+  onClose,
+}: QrCodeModalProps) {
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -18,14 +23,17 @@ export function QrCodeModal({ certificate, onClose }: QrCodeModalProps) {
     ? `/v/${encodeURIComponent(certificate.apostille_number)}`
     : "";
 
-  const verifyUrl =
-    typeof window !== "undefined" && certificate
-      ? `${window.location.origin}${verifyPath}`
-      : verifyPath;
+  const resolvedOrigin =
+    siteBaseUrl?.trim().replace(/\/+$/, "") ||
+    (typeof window !== "undefined" ? window.location.origin : "");
+
+  const verifyUrl = certificate ? `${resolvedOrigin}${verifyPath}` : "";
 
   useEffect(() => {
     if (!certificate) return;
-    const url = `${window.location.origin}/v/${encodeURIComponent(
+    const origin =
+      siteBaseUrl?.trim().replace(/\/+$/, "") || window.location.origin;
+    const url = `${origin}/v/${encodeURIComponent(
       certificate.apostille_number
     )}`;
     QRCode.toDataURL(url, {
@@ -38,7 +46,7 @@ export function QrCodeModal({ certificate, onClose }: QrCodeModalProps) {
     })
       .then(setQrDataUrl)
       .catch(() => setQrDataUrl(""));
-  }, [certificate]);
+  }, [certificate, siteBaseUrl]);
 
   if (!certificate) return null;
 

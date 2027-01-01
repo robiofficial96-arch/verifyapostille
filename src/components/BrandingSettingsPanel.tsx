@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ChangeEvent, type FormEvent } from "react";
-import { Copy, RotateCcw, Save, Upload } from "lucide-react";
+import { Copy, PenTool, RotateCcw, Save, Trash2, Upload } from "lucide-react";
 import { siteConfig } from "@/config/site";
 import type { PortalSettings } from "@/types/certificate";
 
@@ -19,6 +19,53 @@ const ACCEPTED_MIME_TYPES = new Set([
   "image/x-icon",
 ]);
 
+async function convertImageFileToPngDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Failed to read file."));
+    reader.onload = () => {
+      const rawDataUrl =
+        typeof reader.result === "string" ? reader.result : "";
+      if (!rawDataUrl) {
+        reject(new Error("Empty file data."));
+        return;
+      }
+
+      // If PNG or JPEG already and small, keep directly to avoid re-compression;
+      // otherwise normalize SVG/WebP/large images to crisp transparent PNG via canvas
+      if (
+        (file.type === "image/png" || file.type === "image/jpeg") &&
+        file.size <= 450 * 1024
+      ) {
+        resolve(rawDataUrl);
+        return;
+      }
+
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = () => {
+        const maxWidth = 800;
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(rawDataUrl);
+          return;
+        }
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/png"));
+      };
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function BrandingSettingsPanel({
   initialSettings,
   onUpdated,
@@ -31,39 +78,82 @@ export function BrandingSettingsPanel({
   const [footerLogoUrl, setFooterLogoUrl] = useState(
     initialSettings.footer_logo_url ?? siteConfig.logoSrc
   );
+
+  // Signature & PDF Defaults
+  const [signatureUrl, setSignatureUrl] = useState(
+    initialSettings.signature_image_url ?? ""
+  );
+  const [siteBaseUrl, setSiteBaseUrl] = useState(
+    initialSettings.site_base_url ?? ""
+  );
+  const [defaultCountry, setDefaultCountry] = useState(
+    initialSettings.default_country ?? siteConfig.defaultCountry
+  );
+  const [defaultPlace, setDefaultPlace] = useState(
+    initialSettings.default_place ?? ""
+  );
+  const [defaultAuthority, setDefaultAuthority] = useState(
+    initialSettings.default_authority ?? siteConfig.defaultAuthority
+  );
+  const [defaultSignedBy, setDefaultSignedBy] = useState(
+    initialSettings.default_signed_by ?? ""
+  );
+  const [defaultCapacity, setDefaultCapacity] = useState(
+    initialSettings.default_capacity ?? "Notary Public"
+  );
+  const [defaultSealStamp, setDefaultSealStamp] = useState(
+    initialSettings.default_seal_stamp ?? ""
+  );
+  const [defaultNotaryId, setDefaultNotaryId] = useState(
+    initialSettings.default_notary_id ?? ""
+  );
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleFileUpload = (
-    target: "header" | "footer",
+  const handleFileUpload = async (
+    target: "header" | "footer" | "signature",
     event: ChangeEvent<HTMLInputElement>
   ) => {
     setError(null);
     const file = event.target.files?.[0];
+    event.target.value = "";
     if (!file) return;
 
     if (!ACCEPTED_MIME_TYPES.has(file.type)) {
-      setError("Please choose a PNG, SVG, JPG, WebP, or ICO logo image.");
+      setError("Please choose a PNG, SVG, JPG, WebP, or ICO image.");
       return;
     }
 
-    if (file.size > 500 * 1024) {
-      setError("Logo image must be under 500 KB.");
+    if (file.size > 1024 * 1024) {
+      setError("Image file must be under 1 MB.");
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : "";
-      if (!result) return;
-      if (target === "header") {
-        setHeaderLogoUrl(result);
-      } else {
-        setFooterLogoUrl(result);
+    try {
+      const normalizedDataUrl =
+        target === "signature"
+          ? await convertImageFileToPngDataUrl(file)
+          : await new Promise<string>((resolve, reject) => {
+              const r = new FileReader();
+              r.onerror = () => reject(new Error("Read error"));
+              r.onload = () =>
+                resolve(typeof r.result === "string" ? r.result : "");
+              r.readAsDataURL(file);
+            });
+
+      if (!normalizedDataUrl) return;
+      if (normalizedDataUrl.length > 750_000) {
+        setError("Processed image exceeds 500 KB limit. Use a smaller image.");
+        return;
       }
-    };
-    reader.readAsDataURL(file);
-    event.target.value = "";
+
+      if (target === "header") setHeaderLogoUrl(normalizedDataUrl);
+      else if (target === "footer") setFooterLogoUrl(normalizedDataUrl);
+      else setSignatureUrl(normalizedDataUrl);
+    } catch {
+      setError("Unable to process selected image.");
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -80,12 +170,21 @@ export function BrandingSettingsPanel({
           tagline: tagline.trim(),
           header_logo_url: headerLogoUrl.trim() || null,
           footer_logo_url: footerLogoUrl.trim() || null,
+          signature_image_url: signatureUrl.trim() || null,
+          site_base_url: siteBaseUrl.trim() || null,
+          default_country: defaultCountry.trim(),
+          default_place: defaultPlace.trim() || null,
+          default_authority: defaultAuthority.trim(),
+          default_signed_by: defaultSignedBy.trim() || null,
+          default_capacity: defaultCapacity.trim() || null,
+          default_seal_stamp: defaultSealStamp.trim() || null,
+          default_notary_id: defaultNotaryId.trim() || null,
         }),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Failed to update branding settings.");
+        setError(data.error ?? "Failed to update settings.");
         setSaving(false);
         return;
       }
@@ -108,6 +207,181 @@ export function BrandingSettingsPanel({
           {error}
         </div>
       )}
+
+      {/* Signature Image & PDF Defaults Card */}
+      <div className="gov-card p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-border pb-4">
+          <div>
+            <h3 className="font-heading text-lg font-semibold text-foreground flex items-center gap-2">
+              <PenTool className="w-4 h-4 text-primary" />
+              PDF Signature &amp; Certificate Defaults
+            </h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Upload your signature once here—it stays saved permanently for
+              all generated certificate PDFs, and these defaults auto-fill when
+              issuing new certificates.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          {/* Signature Upload Box */}
+          <div className="space-y-3">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Saved Signature Image (Box 10 &amp; Page 2)
+            </label>
+
+            <div className="h-28 rounded border border-dashed border-border bg-white flex items-center justify-center p-3 overflow-hidden">
+              {signatureUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={signatureUrl}
+                  alt="Saved Signature Preview"
+                  className="max-h-22 max-w-full object-contain"
+                />
+              ) : (
+                <span className="text-xs text-muted-foreground text-center">
+                  No signature uploaded yet
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <label className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded border border-border bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                Upload Signature
+                <input
+                  type="file"
+                  accept=".png,.svg,.jpg,.jpeg,.webp"
+                  onChange={(e) => handleFileUpload("signature", e)}
+                  className="sr-only"
+                />
+              </label>
+
+              {signatureUrl && (
+                <button
+                  type="button"
+                  onClick={() => setSignatureUrl("")}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-border text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Remove
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Tip: A transparent PNG signature looks cleanest on the PDF.
+            </p>
+          </div>
+
+          {/* Default Certificate Fields */}
+          <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+                QR Code Domain URL (Optional)
+              </label>
+              <input
+                type="url"
+                value={siteBaseUrl}
+                onChange={(e) => setSiteBaseUrl(e.target.value)}
+                placeholder="https://verifyapostille.vercel.app (defaults to current domain)"
+                className="gov-input py-2! text-sm!"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+                Default Country (1. Country)
+              </label>
+              <input
+                type="text"
+                value={defaultCountry}
+                onChange={(e) => setDefaultCountry(e.target.value)}
+                placeholder="Sweden"
+                className="gov-input py-2! text-sm!"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+                Default Place / City (5. at)
+              </label>
+              <input
+                type="text"
+                value={defaultPlace}
+                onChange={(e) => setDefaultPlace(e.target.value)}
+                placeholder="e.g. Stockholm"
+                className="gov-input py-2! text-sm!"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+                Default Signed By (2. &amp; Page 2)
+              </label>
+              <input
+                type="text"
+                value={defaultSignedBy}
+                onChange={(e) => setDefaultSignedBy(e.target.value)}
+                placeholder="Official / Signatory Name"
+                className="gov-input py-2! text-sm!"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+                Default Capacity (3. acting as)
+              </label>
+              <input
+                type="text"
+                value={defaultCapacity}
+                onChange={(e) => setDefaultCapacity(e.target.value)}
+                placeholder="Notary Public"
+                className="gov-input py-2! text-sm!"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+                Default Issuing Authority (7. by)
+              </label>
+              <input
+                type="text"
+                value={defaultAuthority}
+                onChange={(e) => setDefaultAuthority(e.target.value)}
+                placeholder="Authorized Officer / Notary"
+                className="gov-input py-2! text-sm!"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+                Default Seal / Stamp (4. &amp; 9.)
+              </label>
+              <input
+                type="text"
+                value={defaultSealStamp}
+                onChange={(e) => setDefaultSealStamp(e.target.value)}
+                placeholder="Official Seal / Stamp text"
+                className="gov-input py-2! text-sm!"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+                Default Official / Notary ID (Page 2 text, optional)
+              </label>
+              <input
+                type="text"
+                value={defaultNotaryId}
+                onChange={(e) => setDefaultNotaryId(e.target.value)}
+                placeholder="Optional ID number shown on Page 2 certification"
+                className="gov-input py-2! text-sm!"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* Brand Text */}
       <div className="gov-card p-6 space-y-4">
@@ -175,7 +449,6 @@ export function BrandingSettingsPanel({
             </button>
           </div>
 
-          {/* Live Mini Header Preview */}
           <div className="rounded overflow-hidden border border-border">
             <div className="h-1 bg-accent" />
             <div className="bg-primary text-primary-foreground px-4 h-16 flex items-center justify-between">
@@ -263,7 +536,6 @@ export function BrandingSettingsPanel({
             </div>
           </div>
 
-          {/* Live Mini Footer Preview */}
           <div className="rounded overflow-hidden border border-border bg-card p-4">
             <div className="flex items-center gap-2 mb-1.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -324,7 +596,7 @@ export function BrandingSettingsPanel({
           className="gov-btn-primary text-sm! py-2.5! px-6!"
         >
           <Save className="w-4 h-4" />
-          {saving ? "Saving Logos..." : "Save Branding & Logos"}
+          {saving ? "Saving Settings..." : "Save Branding & Signature Settings"}
         </button>
       </div>
     </form>

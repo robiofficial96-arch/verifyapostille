@@ -19,6 +19,7 @@ interface CertificateResultCardProps {
   found: boolean;
   certificate?: PublicCertificate;
   queriedNumber: string;
+  siteBaseUrl?: string | null;
   error?: string;
 }
 
@@ -39,6 +40,7 @@ export function CertificateResultCard({
   found,
   certificate,
   queriedNumber,
+  siteBaseUrl,
   error,
 }: CertificateResultCardProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
@@ -47,7 +49,8 @@ export function CertificateResultCard({
   useEffect(() => {
     if (!certificate) return;
     const origin =
-      typeof window !== "undefined" ? window.location.origin : "";
+      siteBaseUrl?.trim().replace(/\/+$/, "") ||
+      (typeof window !== "undefined" ? window.location.origin : "");
     const verifyUrl = `${origin}/v/${encodeURIComponent(
       certificate.apostille_number
     )}`;
@@ -61,7 +64,7 @@ export function CertificateResultCard({
     })
       .then((url) => setQrDataUrl(url))
       .catch(() => setQrDataUrl(""));
-  }, [certificate]);
+  }, [certificate, siteBaseUrl]);
 
   const handleCopyLink = async (text: string) => {
     try {
@@ -163,12 +166,13 @@ export function CertificateResultCard({
     ? "bg-destructive"
     : "bg-warning";
 
-  const shareUrl =
-    typeof window !== "undefined"
-      ? `${window.location.origin}/v/${encodeURIComponent(
-          certificate.apostille_number
-        )}`
-      : `/v/${encodeURIComponent(certificate.apostille_number)}`;
+  const resolvedOrigin =
+    siteBaseUrl?.trim().replace(/\/+$/, "") ||
+    (typeof window !== "undefined" ? window.location.origin : "");
+
+  const shareUrl = `${resolvedOrigin}/v/${encodeURIComponent(
+    certificate.apostille_number
+  )}`;
 
   return (
     <div className="max-w-lg mx-auto animate-fade-in">

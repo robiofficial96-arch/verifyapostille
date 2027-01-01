@@ -1,26 +1,36 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Sparkles, X } from "lucide-react";
+import { FileDown, Sparkles, X } from "lucide-react";
 import { siteConfig } from "@/config/site";
-import type { CertificateRecord, CertificateStatus } from "@/types/certificate";
+import type {
+  CertificateRecord,
+  CertificateStatus,
+  PortalSettings,
+} from "@/types/certificate";
 
 interface CertificateFormModalProps {
   open: boolean;
   editing: CertificateRecord | null;
+  defaults: PortalSettings;
   onClose: () => void;
-  onSaved: (certificate: CertificateRecord, isEdit: boolean) => void;
+  onSaved: (
+    certificate: CertificateRecord,
+    isEdit: boolean,
+    downloadPdf?: boolean
+  ) => void;
 }
 
 function generateCertificateCode() {
-  const year = new Date().getFullYear();
-  const randomDigits = Math.floor(10000 + Math.random() * 90000);
-  return `NAR-${year}-SE-${randomDigits}`;
+  const part1 = Math.floor(100000 + Math.random() * 900000);
+  const part2 = Math.floor(100000 + Math.random() * 900000);
+  return `${part1}-${part2}`;
 }
 
 export function CertificateFormModal({
   open,
   editing,
+  defaults,
   onClose,
   onSaved,
 }: CertificateFormModalProps) {
@@ -30,6 +40,7 @@ export function CertificateFormModal({
     <CertificateFormDialog
       key={editing ? editing.id : "new-certificate"}
       editing={editing}
+      defaults={defaults}
       onClose={onClose}
       onSaved={onSaved}
     />
@@ -38,6 +49,7 @@ export function CertificateFormModal({
 
 function CertificateFormDialog({
   editing,
+  defaults,
   onClose,
   onSaved,
 }: Omit<CertificateFormModalProps, "open">) {
@@ -54,16 +66,30 @@ function CertificateFormDialog({
     editing?.holder_name ?? ""
   );
   const [issuingCountry, setIssuingCountry] = useState<string>(
-    editing ? editing.issuing_country : siteConfig.defaultCountry
+    editing
+      ? editing.issuing_country
+      : defaults.default_country || siteConfig.defaultCountry
   );
   const [issuingAuthority, setIssuingAuthority] = useState<string>(
-    editing ? editing.issuing_authority : siteConfig.defaultAuthority
+    editing
+      ? editing.issuing_authority
+      : defaults.default_authority || siteConfig.defaultAuthority
   );
-  const [signedBy, setSignedBy] = useState(editing?.signed_by ?? "");
+  const [issuedAt, setIssuedAt] = useState<string>(
+    editing ? editing.issued_at ?? "" : defaults.default_place ?? ""
+  );
+  const [signedBy, setSignedBy] = useState(
+    editing ? editing.signed_by ?? "" : defaults.default_signed_by ?? ""
+  );
   const [capacity, setCapacity] = useState(
-    editing ? editing.capacity ?? "" : "Notarius Publicus"
+    editing ? editing.capacity ?? "" : defaults.default_capacity ?? "Notary Public"
   );
-  const [sealStamp, setSealStamp] = useState(editing?.seal_stamp ?? "");
+  const [sealStamp, setSealStamp] = useState(
+    editing ? editing.seal_stamp ?? "" : defaults.default_seal_stamp ?? ""
+  );
+  const [notaryId, setNotaryId] = useState(
+    editing ? editing.notary_id ?? "" : defaults.default_notary_id ?? ""
+  );
   const [issueDate, setIssueDate] = useState(() =>
     editing ? editing.issue_date : new Date().toISOString().slice(0, 10)
   );
@@ -72,8 +98,7 @@ function CertificateFormDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const saveCertificate = async (downloadPdf: boolean) => {
     setError(null);
     setSaving(true);
 
@@ -84,9 +109,11 @@ function CertificateFormDialog({
       holder_name: holderName.trim(),
       issuing_country: issuingCountry.trim(),
       issuing_authority: issuingAuthority.trim(),
+      issued_at: issuedAt.trim(),
       signed_by: signedBy.trim(),
       capacity: capacity.trim(),
       seal_stamp: sealStamp.trim(),
+      notary_id: notaryId.trim(),
       issue_date: issueDate,
       expiry_date: expiryDate || null,
       notes: notes.trim(),
@@ -111,13 +138,18 @@ function CertificateFormDialog({
         return;
       }
 
-      onSaved(data.certificate as CertificateRecord, Boolean(editing));
+      onSaved(data.certificate as CertificateRecord, Boolean(editing), downloadPdf);
       setSaving(false);
       onClose();
     } catch {
       setError("Network error while saving certificate.");
       setSaving(false);
     }
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    await saveCertificate(false);
   };
 
   return (
@@ -159,14 +191,14 @@ function CertificateFormDialog({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                Apostille Number *
+                Apostille Number (8. N&deg;) *
               </label>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={apostilleNumber}
                   onChange={(e) => setApostilleNumber(e.target.value)}
-                  placeholder="NAR-2026-SE-00142"
+                  placeholder="163750-343796"
                   className="gov-input py-2! font-mono text-sm!"
                   required
                 />
@@ -202,99 +234,21 @@ function CertificateFormDialog({
 
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                Holder / Issued To
+                Company / Holder Name
               </label>
               <input
                 type="text"
                 value={holderName}
                 onChange={(e) => setHolderName(e.target.value)}
-                placeholder="Optional holder name"
+                placeholder="Company or holder name"
                 className="gov-input py-2!"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                Document Type
-              </label>
-              <input
-                type="text"
-                value={documentType}
-                onChange={(e) => setDocumentType(e.target.value)}
-                placeholder="Optional (e.g. Birth Certificate)"
-                className="gov-input py-2!"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                Issuing Country *
-              </label>
-              <input
-                type="text"
-                value={issuingCountry}
-                onChange={(e) => setIssuingCountry(e.target.value)}
-                className="gov-input py-2!"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                Issuing Authority *
-              </label>
-              <input
-                type="text"
-                value={issuingAuthority}
-                onChange={(e) => setIssuingAuthority(e.target.value)}
-                className="gov-input py-2!"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                Signed By
-              </label>
-              <input
-                type="text"
-                value={signedBy}
-                onChange={(e) => setSignedBy(e.target.value)}
-                placeholder="Official / Notary name"
-                className="gov-input py-2!"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                Acting Capacity
-              </label>
-              <input
-                type="text"
-                value={capacity}
-                onChange={(e) => setCapacity(e.target.value)}
-                placeholder="e.g. Notarius Publicus"
-                className="gov-input py-2!"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                Seal / Stamp Reference
-              </label>
-              <input
-                type="text"
-                value={sealStamp}
-                onChange={(e) => setSealStamp(e.target.value)}
-                placeholder="e.g. NP-STHLM-2026-0142"
-                className="gov-input py-2! font-mono text-sm!"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                  Issue Date *
+                  Issue Date (6. the) *
                 </label>
                 <input
                   type="date"
@@ -316,6 +270,110 @@ function CertificateFormDialog({
                 />
               </div>
             </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+                Document Type
+              </label>
+              <input
+                type="text"
+                value={documentType}
+                onChange={(e) => setDocumentType(e.target.value)}
+                placeholder="Optional (e.g. True Copy, Certificate)"
+                className="gov-input py-2!"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+                Issuing Country (1. Country) *
+              </label>
+              <input
+                type="text"
+                value={issuingCountry}
+                onChange={(e) => setIssuingCountry(e.target.value)}
+                className="gov-input py-2!"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+                Place / City (5. at)
+              </label>
+              <input
+                type="text"
+                value={issuedAt}
+                onChange={(e) => setIssuedAt(e.target.value)}
+                placeholder="e.g. Stockholm"
+                className="gov-input py-2!"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+                Issuing Authority (7. by) *
+              </label>
+              <input
+                type="text"
+                value={issuingAuthority}
+                onChange={(e) => setIssuingAuthority(e.target.value)}
+                className="gov-input py-2!"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+                Signed By (2. &amp; Page 2)
+              </label>
+              <input
+                type="text"
+                value={signedBy}
+                onChange={(e) => setSignedBy(e.target.value)}
+                placeholder="Official / Notary name"
+                className="gov-input py-2!"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+                Acting Capacity (3.)
+              </label>
+              <input
+                type="text"
+                value={capacity}
+                onChange={(e) => setCapacity(e.target.value)}
+                placeholder="e.g. Notary Public"
+                className="gov-input py-2!"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+                Seal / Stamp (4. &amp; 9.)
+              </label>
+              <input
+                type="text"
+                value={sealStamp}
+                onChange={(e) => setSealStamp(e.target.value)}
+                placeholder="e.g. Notary Public Solna"
+                className="gov-input py-2!"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+                Official / Notary ID (Page 2)
+              </label>
+              <input
+                type="text"
+                value={notaryId}
+                onChange={(e) => setNotaryId(e.target.value)}
+                placeholder="Optional ID number"
+                className="gov-input py-2!"
+              />
+            </div>
           </div>
 
           <div>
@@ -331,13 +389,22 @@ function CertificateFormDialog({
             />
           </div>
 
-          <div className="pt-4 border-t border-border flex justify-end gap-3">
+          <div className="pt-4 border-t border-border flex flex-wrap justify-end gap-3">
             <button
               type="button"
               onClick={onClose}
               className="px-4 py-2 text-sm font-medium rounded border border-border bg-card hover:bg-muted transition-colors cursor-pointer"
             >
               Cancel
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => saveCertificate(true)}
+              className="gov-btn-accent text-sm! py-2! px-4!"
+            >
+              <FileDown className="w-4 h-4" />
+              {saving ? "Saving..." : "Save & Download PDF"}
             </button>
             <button
               type="submit"

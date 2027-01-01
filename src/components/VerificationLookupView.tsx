@@ -47,6 +47,7 @@ export async function VerificationLookupView({
             found={result.found}
             certificate={result.certificate}
             queriedNumber={cleanNumber}
+            siteBaseUrl={settings.site_base_url}
             error={result.error}
           />
         </div>

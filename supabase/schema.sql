@@ -16,9 +16,11 @@ CREATE TABLE IF NOT EXISTS public.certificates (
   holder_name TEXT,
   issuing_country TEXT NOT NULL DEFAULT 'Sweden',
   issuing_authority TEXT NOT NULL,
+  issued_at TEXT,
   signed_by TEXT,
   capacity TEXT,
   seal_stamp TEXT,
+  notary_id TEXT,
   issue_date DATE NOT NULL,
   expiry_date DATE,
   notes TEXT,
@@ -136,13 +138,22 @@ CREATE POLICY "Admins can view verification logs"
   TO authenticated
   USING (public.is_admin());
 
--- 7. Portal Branding Settings Table (Header & Footer Logos + Brand Text)
+-- 7. Portal Branding Settings Table (Header & Footer Logos, Signature & PDF Defaults)
 CREATE TABLE IF NOT EXISTS public.portal_settings (
   id TEXT PRIMARY KEY DEFAULT 'default',
   brand_name TEXT NOT NULL DEFAULT 'Verify Apostille',
   tagline TEXT NOT NULL DEFAULT 'Official digital verification of Apostille certificates.',
   header_logo_url TEXT,
   footer_logo_url TEXT,
+  signature_image_url TEXT,
+  site_base_url TEXT,
+  default_country TEXT DEFAULT 'Sweden',
+  default_place TEXT,
+  default_authority TEXT DEFAULT 'Notarius Publicus',
+  default_signed_by TEXT,
+  default_capacity TEXT DEFAULT 'Notary Public',
+  default_seal_stamp TEXT,
+  default_notary_id TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

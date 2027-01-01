@@ -8,9 +8,11 @@ export interface PublicCertificate {
   holder_name: string | null;
   issuing_country: string;
   issuing_authority: string;
+  issued_at?: string | null;
   signed_by: string | null;
   capacity: string | null;
   seal_stamp: string | null;
+  notary_id?: string | null;
   issue_date: string;
   expiry_date: string | null;
   notes: string | null;
@@ -54,5 +56,14 @@ export interface PortalSettings {
   tagline: string;
   header_logo_url: string | null;
   footer_logo_url: string | null;
+  signature_image_url: string | null;
+  site_base_url: string | null;
+  default_country: string;
+  default_place: string | null;
+  default_authority: string;
+  default_signed_by: string | null;
+  default_capacity: string | null;
+  default_seal_stamp: string | null;
+  default_notary_id: string | null;
   updated_at?: string;
 }

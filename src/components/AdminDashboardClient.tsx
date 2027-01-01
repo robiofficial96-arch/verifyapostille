@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  FileDown,
   Image as ImageIcon,
   LogOut,
   Pencil,
@@ -140,7 +141,34 @@ export function AdminDashboardClient({
     });
   }, [certificates, search, statusFilter]);
 
-  const handleSaved = (saved: CertificateRecord, isEdit: boolean) => {
+  const handleDownloadPdf = async (cert: CertificateRecord) => {
+    try {
+      const res = await fetch(`/api/admin/certificates/${cert.id}/pdf`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error ?? "Failed to generate PDF.");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Apostille-${cert.apostille_number}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Downloaded Apostille-${cert.apostille_number}.pdf`);
+    } catch {
+      showToast("Error downloading PDF.");
+    }
+  };
+
+  const handleSaved = (
+    saved: CertificateRecord,
+    isEdit: boolean,
+    downloadPdf = false
+  ) => {
     setCertificates((prev) => {
       const next = isEdit
         ? prev.map((c) => (c.id === saved.id ? saved : c))
@@ -153,6 +181,9 @@ export function AdminDashboardClient({
         ? `Updated ${saved.apostille_number}`
         : `Issued ${saved.apostille_number}`
     );
+    if (downloadPdf) {
+      void handleDownloadPdf(saved);
+    }
   };
 
   const handleToggleStatus = async (cert: CertificateRecord) => {
@@ -332,7 +363,7 @@ export function AdminDashboardClient({
               }`}
             >
               <ImageIcon className="w-4 h-4" />
-              Header &amp; Footer Logos
+              Branding, Signature &amp; PDF
             </button>
           </div>
 
@@ -500,6 +531,14 @@ export function AdminDashboardClient({
                             <div className="flex items-center justify-end gap-1">
                               <button
                                 type="button"
+                                onClick={() => handleDownloadPdf(cert)}
+                                title="Download Certificate PDF"
+                                className="p-2 rounded text-primary hover:bg-secondary transition-colors cursor-pointer"
+                              >
+                                <FileDown className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => setQrCert(cert)}
                                 title="QR Code & Share Link"
                                 className="p-2 rounded text-primary hover:bg-secondary transition-colors cursor-pointer"
@@ -625,6 +664,7 @@ export function AdminDashboardClient({
       <CertificateFormModal
         open={formOpen}
         editing={editingCert}
+        defaults={settings}
         onClose={() => {
           setFormOpen(false);
           setEditingCert(null);
@@ -632,7 +672,11 @@ export function AdminDashboardClient({
         onSaved={handleSaved}
       />
 
-      <QrCodeModal certificate={qrCert} onClose={() => setQrCert(null)} />
+      <QrCodeModal
+        certificate={qrCert}
+        siteBaseUrl={settings.site_base_url}
+        onClose={() => setQrCert(null)}
+      />
     </div>
   );
 }
