@@ -78,7 +78,6 @@ async function loadSignatureImage(
 
     if (!bytes || bytes.length === 0) return null;
 
-    // Inspect PNG magic bytes (89 50 4E 47)
     const looksPng =
       bytes.length > 4 &&
       bytes[0] === 0x89 &&
@@ -106,7 +105,8 @@ export async function generateApostillePdfBytes(
   const pdfDoc = await PDFDocument.create();
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  const fontItalic = await pdfDoc.embedFont(StandardFonts.HelveticaOblique);
+  const fontSerif = await pdfDoc.embedFont(StandardFonts.TimesRoman);
+  const fontSerifBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
 
   const cleanBase = baseUrl.replace(/\/+$/, "");
   const verifyUrl = `${cleanBase}/v/${encodeURIComponent(
@@ -124,27 +124,26 @@ export async function generateApostillePdfBytes(
     settings.signature_image_url
   );
 
-  const black = rgb(0.08, 0.08, 0.08);
-  const muted = rgb(0.28, 0.28, 0.28);
-  const borderGray = rgb(0.82, 0.82, 0.82);
+  const black = rgb(0, 0, 0);
+  const borderGray = rgb(0.83, 0.83, 0.83);
 
   // ===========================================================================
   // PAGE 1 — Hague Apostille Certificate Grid + QR Code
+  // Reference fonts: HelveticaBold 14pt title, 11pt labels, Helvetica 8pt sublabels, 8.5pt values, 6pt disclaimers
   // ===========================================================================
-  const page1 = pdfDoc.addPage([595.28, 841.89]); // A4
+  const page1 = pdfDoc.addPage([595.28, 841.89]);
 
   const tableX = 104;
   const tableW = 387;
   const midX = 328;
-  const labelX = tableX + 10;
-  const valueX = 352;
+  const labelX = tableX + 8;
+  const valueX = 354;
   const valueMaxW = tableX + tableW - valueX - 10;
 
   let curY = 740;
 
   const drawRowBox = (height: number, drawTopBorder = true) => {
     const bottomY = curY - height;
-    // Left & right border
     page1.drawLine({
       start: { x: tableX, y: curY },
       end: { x: tableX, y: bottomY },
@@ -197,12 +196,12 @@ export async function generateApostillePdfBytes(
   // Title Header Block
   {
     const { topY } = drawRowBox(54, true);
-    drawCentered("APOSTILLE", topY - 24, fontBold, 13, black);
+    drawCentered("APOSTILLE", topY - 25, fontBold, 14, black);
     drawCentered(
       "(Convention de La Haye du 5 octobre 1961)",
       topY - 40,
       fontRegular,
-      9.5,
+      10,
       black
     );
   }
@@ -210,13 +209,13 @@ export async function generateApostillePdfBytes(
   // Row 1: Country
   {
     const { topY } = drawRowBox(36, false);
-    page1.drawText("1.", { x: labelX, y: topY - 15, size: 10, font: fontBold, color: black });
-    page1.drawText("Country:", { x: labelX + 18, y: topY - 15, size: 10, font: fontBold, color: black });
-    page1.drawText("Pays / Pais:", { x: labelX + 18, y: topY - 26, size: 8, font: fontRegular, color: muted });
+    page1.drawText("1.", { x: labelX, y: topY - 15, size: 11, font: fontBold, color: black });
+    page1.drawText("Country:", { x: labelX + 18, y: topY - 15, size: 11, font: fontBold, color: black });
+    page1.drawText("Pays / Pais:", { x: labelX + 18, y: topY - 27, size: 8, font: fontRegular, color: black });
     page1.drawText(sanitizeWinAnsi(certificate.issuing_country), {
       x: valueX,
-      y: topY - 20,
-      size: 9.5,
+      y: topY - 21,
+      size: 8.8,
       font: fontRegular,
       color: black,
     });
@@ -225,13 +224,13 @@ export async function generateApostillePdfBytes(
   // Sub-banner: This Public Document
   {
     const { topY } = drawRowBox(32, false);
-    drawCentered("This Public Document", topY - 14, fontBold, 9.5, black);
+    drawCentered("This Public Document", topY - 14, fontBold, 11, black);
     drawCentered(
       sanitizeWinAnsi("Le présent acte public / El presente documento público"),
       topY - 25,
       fontRegular,
-      7.5,
-      muted
+      8,
+      black
     );
   }
 
@@ -244,17 +243,17 @@ export async function generateApostillePdfBytes(
   // Row 2: has been signed by
   {
     const { topY } = drawRowBox(40, false);
-    page1.drawText("2.", { x: labelX, y: topY - 13, size: 10, font: fontBold, color: black });
-    page1.drawText("has been signed by", { x: labelX + 18, y: topY - 13, size: 10, font: fontBold, color: black });
-    page1.drawText(sanitizeWinAnsi("a été signé par"), { x: labelX + 18, y: topY - 24, size: 8, font: fontRegular, color: muted });
-    page1.drawText("ha sido firmado por", { x: labelX + 18, y: topY - 33, size: 8, font: fontRegular, color: muted });
+    page1.drawText("2.", { x: labelX, y: topY - 14, size: 11, font: fontBold, color: black });
+    page1.drawText("has been signed by", { x: labelX + 18, y: topY - 14, size: 11, font: fontBold, color: black });
+    page1.drawText(sanitizeWinAnsi("a été signé par"), { x: labelX + 18, y: topY - 25, size: 8, font: fontRegular, color: black });
+    page1.drawText("ha sido firmado por", { x: labelX + 18, y: topY - 34, size: 8, font: fontRegular, color: black });
 
-    const lines = wrapText(signerText, fontRegular, 9.5, valueMaxW);
+    const lines = wrapText(signerText, fontRegular, 8.5, valueMaxW);
     lines.slice(0, 2).forEach((ln, i) => {
       page1.drawText(ln, {
         x: valueX,
-        y: topY - 19 - i * 11,
-        size: 9.5,
+        y: topY - 20 - i * 10.5,
+        size: 8.5,
         font: fontRegular,
         color: black,
       });
@@ -267,17 +266,17 @@ export async function generateApostillePdfBytes(
   // Row 3: acting in the capacity of
   {
     const { topY } = drawRowBox(40, false);
-    page1.drawText("3.", { x: labelX, y: topY - 13, size: 10, font: fontBold, color: black });
-    page1.drawText("acting in the capacity of", { x: labelX + 18, y: topY - 13, size: 10, font: fontBold, color: black });
-    page1.drawText(sanitizeWinAnsi("agissant en qualité de"), { x: labelX + 18, y: topY - 24, size: 8, font: fontRegular, color: muted });
-    page1.drawText("quien actúa en calidad de", { x: labelX + 18, y: topY - 33, size: 8, font: fontRegular, color: muted });
+    page1.drawText("3.", { x: labelX, y: topY - 14, size: 11, font: fontBold, color: black });
+    page1.drawText("acting in the capacity of", { x: labelX + 18, y: topY - 14, size: 11, font: fontBold, color: black });
+    page1.drawText(sanitizeWinAnsi("agissant en qualité de"), { x: labelX + 18, y: topY - 25, size: 8, font: fontRegular, color: black });
+    page1.drawText("quien actúa en calidad de", { x: labelX + 18, y: topY - 34, size: 8, font: fontRegular, color: black });
 
-    const lines = wrapText(capacityText, fontRegular, 9.5, valueMaxW);
+    const lines = wrapText(capacityText, fontRegular, 8.5, valueMaxW);
     lines.slice(0, 2).forEach((ln, i) => {
       page1.drawText(ln, {
         x: valueX,
-        y: topY - 19 - i * 11,
-        size: 9.5,
+        y: topY - 20 - i * 10.5,
+        size: 8.5,
         font: fontRegular,
         color: black,
       });
@@ -290,17 +289,17 @@ export async function generateApostillePdfBytes(
   // Row 4: Bears the seal / stamp of
   {
     const { topY } = drawRowBox(40, false);
-    page1.drawText("4.", { x: labelX, y: topY - 13, size: 10, font: fontBold, color: black });
-    page1.drawText("Bears the seal / stamp of", { x: labelX + 18, y: topY - 13, size: 10, font: fontBold, color: black });
-    page1.drawText(sanitizeWinAnsi("est revêtu du sceau / timbre de"), { x: labelX + 18, y: topY - 24, size: 8, font: fontRegular, color: muted });
-    page1.drawText("y está revestido del sello / timbre de", { x: labelX + 18, y: topY - 33, size: 8, font: fontRegular, color: muted });
+    page1.drawText("4.", { x: labelX, y: topY - 14, size: 11, font: fontBold, color: black });
+    page1.drawText("Bears the seal / stamp of", { x: labelX + 18, y: topY - 14, size: 11, font: fontBold, color: black });
+    page1.drawText(sanitizeWinAnsi("est revêtu du sceau / timbre de"), { x: labelX + 18, y: topY - 25, size: 8, font: fontRegular, color: black });
+    page1.drawText("y está revestido del sello / timbre de", { x: labelX + 18, y: topY - 34, size: 8, font: fontRegular, color: black });
 
-    const lines = wrapText(sealText, fontRegular, 9.5, valueMaxW);
+    const lines = wrapText(sealText, fontRegular, 8.5, valueMaxW);
     lines.slice(0, 2).forEach((ln, i) => {
       page1.drawText(ln, {
         x: valueX,
-        y: topY - 19 - i * 11,
-        size: 9.5,
+        y: topY - 20 - i * 10.5,
+        size: 8.5,
         font: fontRegular,
         color: black,
       });
@@ -310,13 +309,13 @@ export async function generateApostillePdfBytes(
   // Sub-banner: Certificate
   {
     const { topY } = drawRowBox(32, false);
-    drawCentered("Certificate", topY - 14, fontBold, 9.5, black);
+    drawCentered("Certificate", topY - 14, fontBold, 11, black);
     drawCentered(
       sanitizeWinAnsi("Attesté / Certificado"),
       topY - 25,
       fontRegular,
-      7.5,
-      muted
+      8,
+      black
     );
   }
 
@@ -332,24 +331,24 @@ export async function generateApostillePdfBytes(
       thickness: 0.75,
       color: borderGray,
     });
-    page1.drawText("5.", { x: labelX, y: topY - 14, size: 10, font: fontBold, color: black });
-    page1.drawText("at", { x: labelX + 18, y: topY - 14, size: 10, font: fontBold, color: black });
-    page1.drawText(sanitizeWinAnsi("à / en"), { x: labelX + 18, y: topY - 25, size: 8, font: fontRegular, color: muted });
+    page1.drawText("5.", { x: labelX, y: topY - 15, size: 11, font: fontBold, color: black });
+    page1.drawText("at", { x: labelX + 18, y: topY - 15, size: 11, font: fontBold, color: black });
+    page1.drawText(sanitizeWinAnsi("à / en"), { x: labelX + 18, y: topY - 26, size: 8, font: fontRegular, color: black });
     page1.drawText(sanitizeWinAnsi(placeText), {
       x: labelX + 64,
-      y: topY - 17,
-      size: 9.5,
+      y: topY - 18,
+      size: 8.5,
       font: fontRegular,
       color: black,
     });
 
-    page1.drawText("6.", { x: midX + 10, y: topY - 14, size: 10, font: fontBold, color: black });
-    page1.drawText("the", { x: midX + 26, y: topY - 14, size: 10, font: fontBold, color: black });
-    page1.drawText(sanitizeWinAnsi("le / el día"), { x: midX + 26, y: topY - 25, size: 8, font: fontRegular, color: muted });
+    page1.drawText("6.", { x: midX + 10, y: topY - 15, size: 11, font: fontBold, color: black });
+    page1.drawText("the", { x: midX + 27, y: topY - 15, size: 11, font: fontBold, color: black });
+    page1.drawText(sanitizeWinAnsi("le / el día"), { x: midX + 27, y: topY - 26, size: 8, font: fontRegular, color: black });
     page1.drawText(sanitizeWinAnsi(dateFormatted), {
-      x: midX + 62,
+      x: midX + 60,
       y: topY - 16,
-      size: 9.5,
+      size: 8.5,
       font: fontRegular,
       color: black,
     });
@@ -358,20 +357,20 @@ export async function generateApostillePdfBytes(
   // Row 7: by
   {
     const { topY } = drawRowBox(34, false);
-    page1.drawText("7.", { x: labelX, y: topY - 14, size: 10, font: fontBold, color: black });
-    page1.drawText("by", { x: labelX + 18, y: topY - 14, size: 10, font: fontBold, color: black });
-    page1.drawText("par / por", { x: labelX + 18, y: topY - 25, size: 8, font: fontRegular, color: muted });
+    page1.drawText("7.", { x: labelX, y: topY - 15, size: 11, font: fontBold, color: black });
+    page1.drawText("by", { x: labelX + 18, y: topY - 15, size: 11, font: fontBold, color: black });
+    page1.drawText("par / por", { x: labelX + 18, y: topY - 26, size: 8, font: fontRegular, color: black });
     const authLines = wrapText(
       certificate.issuing_authority,
       fontRegular,
-      9.5,
+      8.5,
       tableX + tableW - 210 - 10
     );
     authLines.slice(0, 2).forEach((ln, idx) => {
       page1.drawText(ln, {
-        x: 210,
-        y: topY - 16 - idx * 11,
-        size: 9.5,
+        x: 214,
+        y: topY - 17 - idx * 10.5,
+        size: 8.5,
         font: fontRegular,
         color: black,
       });
@@ -381,15 +380,15 @@ export async function generateApostillePdfBytes(
   // Row 8: N°
   {
     const { topY } = drawRowBox(38, false);
-    page1.drawText("8.", { x: labelX, y: topY - 13, size: 10, font: fontBold, color: black });
-    page1.drawText(sanitizeWinAnsi("N°"), { x: labelX + 18, y: topY - 13, size: 10, font: fontBold, color: black });
-    page1.drawText(sanitizeWinAnsi("sous n°"), { x: labelX + 18, y: topY - 24, size: 8, font: fontRegular, color: muted });
-    page1.drawText(sanitizeWinAnsi("bajo el número"), { x: labelX + 18, y: topY - 33, size: 8, font: fontRegular, color: muted });
+    page1.drawText("8.", { x: labelX, y: topY - 14, size: 11, font: fontBold, color: black });
+    page1.drawText(sanitizeWinAnsi("N°"), { x: labelX + 18, y: topY - 14, size: 11, font: fontBold, color: black });
+    page1.drawText(sanitizeWinAnsi("sous n°"), { x: labelX + 18, y: topY - 25, size: 8, font: fontRegular, color: black });
+    page1.drawText(sanitizeWinAnsi("bajo el número"), { x: labelX + 18, y: topY - 34, size: 8, font: fontRegular, color: black });
 
     page1.drawText(sanitizeWinAnsi(certificate.apostille_number), {
-      x: 210,
+      x: 214,
       y: topY - 17,
-      size: 10,
+      size: 8.8,
       font: fontRegular,
       color: black,
     });
@@ -405,22 +404,22 @@ export async function generateApostillePdfBytes(
       color: borderGray,
     });
 
-    page1.drawText("9.", { x: labelX, y: topY - 15, size: 10, font: fontBold, color: black });
-    page1.drawText("Seal / stamp:", { x: labelX + 18, y: topY - 15, size: 10, font: fontBold, color: black });
-    page1.drawText("Sceau / timbre:", { x: labelX + 18, y: topY - 27, size: 8, font: fontRegular, color: muted });
-    page1.drawText("Sello / timbre:", { x: labelX + 18, y: topY - 37, size: 8, font: fontRegular, color: muted });
+    page1.drawText("9.", { x: labelX, y: topY - 15, size: 11, font: fontBold, color: black });
+    page1.drawText("Seal / stamp:", { x: labelX + 18, y: topY - 15, size: 11, font: fontBold, color: black });
+    page1.drawText("Sceau / timbre:", { x: labelX + 18, y: topY - 27, size: 8, font: fontRegular, color: black });
+    page1.drawText("Sello / timbre:", { x: labelX + 18, y: topY - 37, size: 8, font: fontRegular, color: black });
 
-    page1.drawText("10.", { x: midX + 10, y: topY - 15, size: 10, font: fontBold, color: black });
-    page1.drawText("Signature:", { x: midX + 28, y: topY - 15, size: 10, font: fontBold, color: black });
-    page1.drawText("Signature :", { x: midX + 28, y: topY - 27, size: 8, font: fontRegular, color: muted });
-    page1.drawText("Firma:", { x: midX + 28, y: topY - 37, size: 8, font: fontRegular, color: muted });
+    page1.drawText("10.", { x: midX + 10, y: topY - 15, size: 11, font: fontBold, color: black });
+    page1.drawText("Signature:", { x: midX + 29, y: topY - 15, size: 11, font: fontBold, color: black });
+    page1.drawText("Signature :", { x: midX + 29, y: topY - 27, size: 8, font: fontRegular, color: black });
+    page1.drawText("Firma:", { x: midX + 29, y: topY - 37, size: 8, font: fontRegular, color: black });
 
     if (signatureImage) {
-      const maxSigW = 76;
+      const maxSigW = 72;
       const maxSigH = 42;
       const dims = signatureImage.scaleToFit(maxSigW, maxSigH);
       page1.drawImage(signatureImage, {
-        x: midX + 86 + (maxSigW - dims.width) / 2,
+        x: midX + 90 + (maxSigW - dims.width) / 2,
         y: bottomY + (54 - dims.height) / 2,
         width: dims.width,
         height: dims.height,
@@ -428,36 +427,36 @@ export async function generateApostillePdfBytes(
     }
   }
 
-  // Disclaimers & Dotted Lines below table
+  // Disclaimers & Dotted Lines below table (6pt regular matching reference PDF)
   const drawDottedDivider = (y: number) => {
     page1.drawLine({
       start: { x: 112, y },
       end: { x: 483, y },
-      thickness: 0.8,
+      thickness: 0.75,
       dashArray: [2, 3],
-      color: muted,
+      color: black,
     });
   };
 
   drawCentered(
     "This Apostille only certifies the authenticity of the signature and the capacity of the person who has signed the public document, and, where appropriate, the identity of the seal",
     252,
-    fontItalic,
-    6.4,
+    fontRegular,
+    6,
     black
   );
   drawCentered(
     "or stamp which the public document bears.",
-    243,
-    fontItalic,
-    6.4,
+    244,
+    fontRegular,
+    6,
     black
   );
   drawCentered(
     "This Apostille does not certify the content of the document for which it was issued.",
     231,
-    fontItalic,
-    6.4,
+    fontRegular,
+    6,
     black
   );
 
@@ -468,17 +467,17 @@ export async function generateApostillePdfBytes(
       "Cette Apostille atteste uniquement la véracité de la signature, la qualité en laquelle le signataire de l'acte a agi et, le cas échéant,"
     ),
     194,
-    fontItalic,
-    6.4,
+    fontRegular,
+    6,
     black
   );
   drawCentered(
     sanitizeWinAnsi(
       "l'identité du sceau ou timbre dont cet acte public est revêtu."
     ),
-    185,
-    fontItalic,
-    6.4,
+    186,
+    fontRegular,
+    6,
     black
   );
   drawCentered(
@@ -486,8 +485,8 @@ export async function generateApostillePdfBytes(
       "Cette Apostille ne certifie pas le contenu de l'acte pour lequel elle a été émise."
     ),
     173,
-    fontItalic,
-    6.4,
+    fontRegular,
+    6,
     black
   );
 
@@ -498,17 +497,17 @@ export async function generateApostillePdfBytes(
       "Esta Apostilla certifica únicamente la autenticidad de la firma, la calidad en que el signatario del documento haya actuado y, en su caso,"
     ),
     136,
-    fontItalic,
-    6.4,
+    fontRegular,
+    6,
     black
   );
   drawCentered(
     sanitizeWinAnsi(
       "la identidad del sello o timbre del que el documento público esté revestido."
     ),
-    127,
-    fontItalic,
-    6.4,
+    128,
+    fontRegular,
+    6,
     black
   );
   drawCentered(
@@ -516,8 +515,8 @@ export async function generateApostillePdfBytes(
       "Esta Apostilla no certifica el contenido del documento para el cual se expidió."
     ),
     115,
-    fontItalic,
-    6.4,
+    fontRegular,
+    6,
     black
   );
 
@@ -530,7 +529,7 @@ export async function generateApostillePdfBytes(
   });
 
   // ===========================================================================
-  // PAGE 2 — Certification of True Copy / Company Attachment + Signature + QR
+  // PAGE 2 — Notarial Certification of True Copy (TimesRoman + TimesRomanBold)
   // ===========================================================================
   const page2 = pdfDoc.addPage([595.28, 841.89]);
   const boxX = 118;
@@ -548,34 +547,34 @@ export async function generateApostillePdfBytes(
   });
 
   const p2Title = "Notarial Certification of True Copy";
-  const p2TitleW = fontBold.widthOfTextAtSize(p2Title, 11.5);
+  const p2TitleW = fontSerifBold.widthOfTextAtSize(p2Title, 11);
   page2.drawText(p2Title, {
     x: boxX + (boxW - p2TitleW) / 2,
-    y: boxY + boxH - 30,
-    size: 11.5,
-    font: fontBold,
+    y: boxY + boxH - 28,
+    size: 11,
+    font: fontSerifBold,
     color: black,
   });
 
-  let y2 = boxY + boxH - 54;
-  const textX = boxX + 12;
-  const textMaxW = boxW - 24;
-  const bodySize = 8.4;
-  const lineStep = 11;
+  let y2 = boxY + boxH - 52;
+  const textX = boxX + 10;
+  const textMaxW = boxW - 20;
+  const bodySize = 9;
+  const lineStep = 10.5;
 
   const drawParagraph = (text: string) => {
-    const lines = wrapText(text, fontRegular, bodySize, textMaxW);
+    const lines = wrapText(text, fontSerif, bodySize, textMaxW);
     for (const ln of lines) {
       page2.drawText(ln, {
         x: textX,
         y: y2,
         size: bodySize,
-        font: fontRegular,
+        font: fontSerif,
         color: black,
       });
       y2 -= lineStep;
     }
-    y2 -= 6;
+    y2 -= 7;
   };
 
   const certifierName =
@@ -596,15 +595,15 @@ export async function generateApostillePdfBytes(
 
   if (certificate.holder_name || certificate.document_type) {
     const entityParts = [
-      certificate.holder_name ? `Entity / Company: ${certificate.holder_name}` : null,
+      certificate.holder_name
+        ? `Entity / Company: ${certificate.holder_name}`
+        : null,
       certificate.document_type ? `Document: ${certificate.document_type}` : null,
       `Certificate No.: ${certificate.apostille_number}`,
     ]
       .filter(Boolean)
       .join(" | ");
     drawParagraph(entityParts);
-  } else {
-    drawParagraph(`Certificate Reference No.: ${certificate.apostille_number}`);
   }
 
   drawParagraph(
@@ -631,16 +630,13 @@ export async function generateApostillePdfBytes(
     });
   }
 
-  page2.drawText(
-    sanitizeWinAnsi(`${certifierName} - ${certifierCap}`),
-    {
-      x: textX,
-      y: sigLabelY,
-      size: 8.5,
-      font: fontRegular,
-      color: black,
-    }
-  );
+  page2.drawText(sanitizeWinAnsi(`${certifierName} - ${certifierCap}`), {
+    x: textX,
+    y: sigLabelY,
+    size: 9,
+    font: fontSerif,
+    color: black,
+  });
 
   // QR Code on bottom-right inside Page 2 box
   page2.drawImage(qrImage, {
